@@ -144,7 +144,7 @@ describe('Sensibilidad — variables no básicas', () => {
         { coeficientes: [1, 0, 0], tipo: 'GE', b: 4 },
       ],
     });
-    expect(res.basicaFinal).toContain('R_{4}');
+    expect(res.basicaFinal).toContain('A_{4}');
     const s = res.sensibilidad!;
     expect(s.degenerada).toBe(true);
     // Bajar b4 de 4 a 3 baja Z* de 32 a 24: 8 por unidad (subirlo es infactible).

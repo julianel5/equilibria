@@ -302,7 +302,7 @@ function verificarInvariantes(p: Problema): void {
   if (core.estado === 'optimo') {
     const ultima = iteraciones[iteraciones.length - 1];
     for (const c of ultima.costosReducidos) {
-      if (c.variable.startsWith('R_')) continue;
+      if (c.variable.startsWith('A_')) continue;
       if (p.objetivo === 'max') expect(c.cr.esPositivo).toBe(false);
       else expect(c.cr.esNegativo).toBe(false);
     }
@@ -557,8 +557,8 @@ describe('Simplex Revisado — casos especiales', () => {
         { coeficientes: [0, 1], tipo: 'EQ', b: 2 },
       ],
     });
-    expect(core.revisado[0].basica).toEqual(['S_{1}', 'R_{2}', 'R_{3}']);
-    expect(core.basicaFinal.some((v) => v.startsWith('R_'))).toBe(false);
+    expect(core.revisado[0].basica).toEqual(['S_{1}', 'A_{2}', 'A_{3}']);
+    expect(core.basicaFinal.some((v) => v.startsWith('A_'))).toBe(false);
     expect(core.valorObjetivo.toString()).toBe('5');
   });
 });

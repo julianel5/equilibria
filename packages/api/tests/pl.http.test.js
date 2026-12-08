@@ -95,6 +95,24 @@ describe('POST /api/pl/simplex', () => {
     expect(body.data.valorObjetivo.tex).toBe('12');
   });
 
+  test.each(['tabular', 'revisado'])('Gran M %s muestra artificiales A y evalúa M = 1000 sin redondear', async (metodo) => {
+    const { status, body } = await post('simplex', {
+      metodo, funcionObjetivo: ['6'],
+      restricciones: [{ tipo: 'EQ', coeficientes: ['2'], b: '1/3' }],
+    });
+    expect(status).toBe(200);
+    const { data } = body;
+    const inicial = metodo === 'tabular' ? data.tablas[0] : data.revisado[0];
+    expect(inicial.basica).toEqual(['A_{1}']);
+    expect(inicial.zM.texNumerico).toBe('-\\frac{1000}{3}');
+    if (metodo === 'tabular') {
+      expect(inicial.reducidosM[0]).toMatchObject({ a: { num: '-6' }, b: { num: '-2' }, texNumerico: '-2006' });
+    } else {
+      expect(inicial.costosReducidos[0].crM.texNumerico).toBe('2006');
+      expect(inicial.cBM[0].texNumerico).toBe('-1000');
+    }
+  });
+
   test('Bland permite una mejora acotada de la parte real antes de sacar una artificial', async () => {
     const { status, body } = await post('simplex', {
       criterioEntrante: 'bland', funcionObjetivo: ['1', '-1'],

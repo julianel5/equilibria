@@ -124,14 +124,14 @@ export const VARIABLES_GRAN_M: VariableDef[] = [
   holgura,
   exceso,
   {
-    simbolo: 'R_i',
+    simbolo: 'A_i',
     nombre: 'Variable artificial',
     descripcion: 'Se agrega a una restricción ≥ o = para poder iniciar el método. Todas las artificiales deben valer cero en una solución factible del problema original.',
   },
   {
     simbolo: 'M',
     nombre: 'Penalización de las artificiales',
-    descripcion: 'Penalización simbólica que domina a cualquier valor real. Se resta por unidad artificial al maximizar y se suma al minimizar; no se sustituye por un número fijo.',
+    descripcion: 'Penalización por unidad artificial: se resta al maximizar y se suma al minimizar. En la vista numérica se usa M = 1000 (mil); por ejemplo, −6 − 2M se muestra como −2006. El método conserva M simbólica al resolver.',
   },
   ...notacionTableau,
   ...notacionPivoteoPrimal,

@@ -90,9 +90,9 @@ export function prepararBaseOptima(
     const k = i + 1;
     if (tipos[i] === 'LE') Acomp[i][variables.indexOf(`S_{${k}}`)] = Frac.UNO;
     if (tipos[i] === 'GE') Acomp[i][variables.indexOf(`E_{${k}}`)] = Frac.UNO.neg();
-    if (tipos[i] !== 'LE') Acomp[i][variables.indexOf(`R_{${k}}`)] = Frac.UNO;
+    if (tipos[i] !== 'LE') Acomp[i][variables.indexOf(`A_{${k}}`)] = Frac.UNO;
   }
-  const esArtificial = (j: number) => variables[j].startsWith('R_');
+  const esArtificial = (j: number) => variables[j].startsWith('A_');
   const costo = variables.map((_, j) => (j < n ? aFrac(c[j]) : Frac.CERO));
   const coefM = variables.map((_, j) => esArtificial(j) ? (esMax ? Frac.UNO.neg() : Frac.UNO) : Frac.CERO);
   const bFrac = b.map(aFrac);
@@ -116,7 +116,7 @@ export function prepararBaseOptima(
   // la razón dual mínima para conservar la optimalidad. Si la fila no tiene
   // ningún coeficiente no nulo en columnas reales, la restricción es redundante
   // y la artificial se queda.
-  const indicesBase = basicaFinal.map((nombre) => variables.indexOf(nombre));
+  const indicesBase = basicaFinal.map((nombre) => variables.indexOf(nombre.replace(/^R_/, 'A_')));
   const signoOpt = esMax ? Frac.UNO : Frac.UNO.neg(); // óptimo ⇔ signoOpt·c̄_j ≤ 0
   for (let r = 0; r < m; r++) {
     if (!esArtificial(indicesBase[r])) continue;

@@ -106,9 +106,9 @@ export function nombresVariables(
         vars.push(`S_{${i + 1}}`);
       } else if (t === 'GE') {
         vars.push(`E_{${i + 1}}`);
-        vars.push(`R_{${i + 1}}`);
+        vars.push(`A_{${i + 1}}`);
       } else if (t === 'EQ') {
-        vars.push(`R_{${i + 1}}`);
+        vars.push(`A_{${i + 1}}`);
       }
     }
   } else {
@@ -242,19 +242,18 @@ function resolverTabular(
       indices.push(idx);
     } else if (t === 'GE') {
       const nameE = "E_{" + (i + 1) + "}";
-      const nameR = "R_{" + (i + 1) + "}";
+      const nameA = `A_{${i + 1}}`;
       const idxE = variables.indexOf(nameE);
-      const idxR = variables.indexOf(nameR);
+      const idxA = variables.indexOf(nameA);
       filas[i][idxE] = Frac.UNO.neg();
-      filas[i][idxR] = Frac.UNO;
-      basica.push(variables[idxR]);
-      indices.push(idxR);
+      filas[i][idxA] = Frac.UNO;
+      basica.push(variables[idxA]);
+      indices.push(idxA);
     } else if (t === 'EQ') {
-      const nameR = "R_{" + (i + 1) + "}";
-      const idxR = variables.indexOf(nameR);
-      filas[i][idxR] = Frac.UNO;
-      basica.push(variables[idxR]);
-      indices.push(idxR);
+      const idxA = variables.indexOf(`A_{${i + 1}}`);
+      filas[i][idxA] = Frac.UNO;
+      basica.push(variables[idxA]);
+      indices.push(idxA);
     }
   }
 
@@ -329,7 +328,7 @@ function resolverTabular(
 
 function costosGranM(c: Frac[], variables: string[], objetivo: ObjetivoSimplex): TerminoM[] {
   const penalizacion = objetivo === 'min' ? Frac.UNO : Frac.UNO.neg();
-  return variables.map((v, j) => terminoM(c[j] ?? Frac.CERO, v.startsWith('R_') ? penalizacion : Frac.CERO));
+  return variables.map((v, j) => terminoM(c[j] ?? Frac.CERO, v.startsWith('A_') ? penalizacion : Frac.CERO));
 }
 
 function elegirEntrante(
@@ -344,7 +343,7 @@ function elegirEntrante(
   let mejor = -1;
   for (let j = 0; j < costos.length; j++) {
     const costo = costos[j];
-    if (basicas.includes(j) || variables[j].startsWith('R_') || signoM(costo) !== signo) continue;
+    if (basicas.includes(j) || variables[j].startsWith('A_') || signoM(costo) !== signo) continue;
     // Un rayo que solo mejora la parte real no certifica no acotamiento
     // mientras todavía quede una artificial positiva.
     if (artificialPositiva && costo.b.esCero && !tieneSalida(j)) continue;
@@ -369,7 +368,7 @@ function resolverRevisado(
   const tot = variables.length;
 
   // Misma forma estándar que el tabular: ≤ suma holgura S_i; ≥ resta exceso
-  // E_i y suma artificial R_i; = suma artificial R_i. Las artificiales llevan
+  // E_i y suma artificial A_i; = suma artificial A_i. Las artificiales llevan
   // costo -M (MAX) o +M (MIN) y forman la base inicial junto a las holguras.
   const costos = costosGranM(c, variables, objetivo);
   const ACompleta: Frac[][] = Array.from({ length: m }, () => new Array<Frac>(tot).fill(Frac.CERO));
@@ -383,9 +382,9 @@ function resolverRevisado(
       indices.push(idx);
     } else {
       if (t === 'GE') ACompleta[i][variables.indexOf('E_{' + (i + 1) + '}')] = Frac.UNO.neg();
-      const idxR = variables.indexOf('R_{' + (i + 1) + '}');
-      ACompleta[i][idxR] = Frac.UNO;
-      indices.push(idxR);
+      const idxA = variables.indexOf(`A_{${i + 1}}`);
+      ACompleta[i][idxA] = Frac.UNO;
+      indices.push(idxA);
     }
   }
   const basica = indices.map((j) => variables[j]);
@@ -521,7 +520,7 @@ export function calcularSimplexCore(
   // Un rayo que solo mejora la parte real mientras M sigue positivo tampoco
   // certifica no acotamiento del problema original.
   if ((estado === 'optimo' || estado === 'no-acotado') &&
-    variables.some((v, j) => v.startsWith('R_') && solucion[j].esPositivo)) {
+    variables.some((v, j) => v.startsWith('A_') && solucion[j].esPositivo)) {
     estado = 'infactible';
   }
 

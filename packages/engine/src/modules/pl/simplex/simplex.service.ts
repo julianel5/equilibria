@@ -152,6 +152,8 @@ export interface RazonDTO {
 export interface TerminoMDTO {
   a: FraccionJSON;
   b: FraccionJSON;
+  /** Evaluación exacta para la vista numérica, con M = 1000. */
+  texNumerico: string;
 }
 
 export interface TablaTabularDTO {
@@ -235,7 +237,13 @@ function ff(f: Frac): FraccionJSON {
   return { num: f.num.toString(), den: f.den.toString(), tex: f.toTex(), dec: f.toDec() };
 }
 
-const mm = (f: TerminoM): TerminoMDTO => ({ a: ff(f.a), b: ff(f.b) });
+const M_VISTA_NUMERICA = Frac.deDecimal(1000);
+
+const mm = (f: TerminoM): TerminoMDTO => ({
+  a: ff(f.a),
+  b: ff(f.b),
+  texNumerico: f.a.add(f.b.mul(M_VISTA_NUMERICA)).toTex(),
+});
 
 function texM(f: TerminoMDTO): string {
   if (f.b.num === '0') return f.a.tex;
@@ -279,8 +287,8 @@ function tablaDTO(t: IteracionTabular): TablaTabularDTO {
     rhs: t.rhs.map(ff),
     reducidos: t.reducidos.map(ff),
     z: ff(t.z),
-    reducidosM: t.reducidosM ? t.reducidosM.map((x) => ({ a: ff(x.a), b: ff(x.b) })) : null,
-    zM: t.zM ? { a: ff(t.zM.a), b: ff(t.zM.b) } : null,
+    reducidosM: t.reducidosM ? t.reducidosM.map(mm) : null,
+    zM: t.zM ? mm(t.zM) : null,
     columnaEntrante: t.columnaEntrante,
     filaSaliente: t.filaSaliente,
     pivote: t.pivote ? ff(t.pivote) : null,
@@ -368,10 +376,10 @@ function vecTex(v: FraccionJSON[]): string {
 
 function procsEstadizacion(n: number, tipos: ('LE' | 'GE' | 'EQ')[], objetivo: ObjetivoSimplex): ProcesoCalculo[] {
   const m = tipos.length;
-  const artificiales = tipos.flatMap((t, i) => t === 'LE' ? [] : [`R_{${i + 1}}`]);
+  const artificiales = tipos.flatMap((t, i) => t === 'LE' ? [] : [`A_{${i + 1}}`]);
   const lineas = tipos.map((t, i) => {
     const k = i + 1;
-    const extra = t === 'LE' ? `+S_{${k}}` : t === 'GE' ? `-E_{${k}}+R_{${k}}` : `+R_{${k}}`;
+    const extra = t === 'LE' ? `+S_{${k}}` : t === 'GE' ? `-E_{${k}}+A_{${k}}` : `+A_{${k}}`;
     return `\\sum_{j=1}^{n} a_{${k}j}\\,x_j ${extra} = b_{${k}}`;
   });
   return [
@@ -500,7 +508,7 @@ export function calcularSimplex(input: SimplexInput): SimplexResultado {
         id: 'simplex-infactible',
         titulo: 'Problema infactible',
         simbolo: '\\emptyset',
-        formula: `\\text{Óptimo con una artificial } R_i > 0 \\text{ en la base.}`,
+        formula: `\\text{Óptimo con una artificial } A_i > 0 \\text{ en la base.}`,
         sustitucion: `\\text{Base final: } ${core.basicaFinal.join(', ')}.`,
         resultado: '\\text{Ninguna solución cumple todas las restricciones: el problema es infactible.}',
         tipoResultado: 'texto',

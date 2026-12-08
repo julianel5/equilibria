@@ -200,7 +200,7 @@ function ratioTexto(r: RazonTabularDTO): React.ReactNode {
 
 type TipoExplicacion = 'factible' | 'optima' | 'entra' | 'sale';
 
-const esArtificial = (v: string): boolean => v.startsWith('R_');
+const esArtificial = (v: string): boolean => v.startsWith('A_');
 /**
  * Muestra un valor de Gran M como a + bM con fracciones exactas, usando la
  * descomposición simbólica que calcula el motor. Si no está disponible,
@@ -208,8 +208,8 @@ const esArtificial = (v: string): boolean => v.startsWith('R_');
  */
 function formatearM(original: FraccionJSON, termino: TerminoMDTO | null | undefined, algebraico = true): string {
   if (!termino) return original.tex;
+  if (!algebraico) return termino.texNumerico;
   const { a, b } = termino;
-  if (!algebraico) return `\\left(${a.tex},\\,${b.tex}\\right)`;
   const aCero = a.num === '0';
   const bCero = b.num === '0';
   if (aCero && bCero) return '0';
@@ -350,6 +350,7 @@ function ExplicacionOptima({
   t,
   objetivo,
   criterioEntrante,
+  algebraico,
   mejor,
   noAcotado,
   certificado,
@@ -357,6 +358,7 @@ function ExplicacionOptima({
   t: TablaTabularDTO;
   objetivo: ObjetivoSimplex;
   criterioEntrante: CriterioEntrante;
+  algebraico: boolean;
   mejor: number | null;
   noAcotado: boolean;
   certificado: boolean;
@@ -371,6 +373,9 @@ function ExplicacionOptima({
         toda variable elegible <Formula tex={condicion} /> y la solución es factible para el problema original. Un valor{' '}
         {objetivo === 'max' ? 'negativo' : 'positivo'} indica que esa variable, al entrar, todavía mejora Z.
       </p>
+      {!algebraico && t.reducidosM ? (
+        <p>Los valores se muestran con M = 1000. La condición de optimalidad se verifica con M simbólica.</p>
+      ) : null}
       <div className="max-w-full overflow-x-auto"><table className="w-full border-collapse text-sm">
         <thead>
           <tr className="bg-slate-50 text-xs text-slate-500 dark:bg-gray-800 dark:text-gray-400">
@@ -392,7 +397,7 @@ function ExplicacionOptima({
                   {basica ? <span className="ml-1 text-xs text-slate-400">(básica)</span> : null}
                 </td>
                 <td className={`${celdaModal} text-right tabular-nums`}>
-                  <Formula tex={formatearM(t.reducidos[j], t.reducidosM?.[j])} />
+                  <Formula tex={formatearM(t.reducidos[j], t.reducidosM?.[j], algebraico)} />
                 </td>
                 <td className={`${celdaModal} text-center ${viola ? 'font-semibold text-blue-700 dark:text-blue-400' : ''}`}>
                   {viola ? 'Sí' : 'No'}
@@ -403,7 +408,7 @@ function ExplicacionOptima({
         </tbody>
       </table></div>
       <p className="text-xs">
-        Valor actual de la función objetivo: <Formula tex={`Z = ${formatearM(t.z, t.zM)}`} />
+        Valor actual de la función objetivo: <Formula tex={`Z = ${formatearM(t.z, t.zM, algebraico)}`} />
       </p>
       <Veredicto ok={optima}>
         {optima ? (
@@ -415,7 +420,7 @@ function ExplicacionOptima({
             {mejor !== null ? (
               <>
                 Candidata a entrar: <Formula tex={t.variables[mejor]} /> (
-                <Formula tex={`Z_j - C_j = ${formatearM(t.reducidos[mejor], t.reducidosM?.[mejor])}`} />; {motivoEntrada(criterioEntrante, objetivo)}).
+                <Formula tex={`Z_j - C_j = ${formatearM(t.reducidos[mejor], t.reducidosM?.[mejor], algebraico)}`} />; {motivoEntrada(criterioEntrante, objetivo)}).
               </>
             ) : null}
             {noAcotado ? ' Sin embargo, su columna no tiene ningún coeficiente positivo: el problema es no acotado.' : ''}
@@ -426,11 +431,12 @@ function ExplicacionOptima({
   );
 }
 
-function ExplicacionEntra({ t, decision, objetivo, criterioEntrante }: {
+function ExplicacionEntra({ t, decision, objetivo, criterioEntrante, algebraico }: {
   t: TablaTabularDTO;
   decision: TablaTabularDTO;
   objetivo: ObjetivoSimplex;
   criterioEntrante: CriterioEntrante;
+  algebraico: boolean;
 }) {
   const { violan } = analizarOptimalidad(t, objetivo);
   const e = decision.columnaEntrante!;
@@ -443,12 +449,13 @@ function ExplicacionEntra({ t, decision, objetivo, criterioEntrante }: {
         <p>
           En Gran M se compara primero el coeficiente de M y luego la constante. Si queda una artificial positiva,
           se omiten los rayos que solo mejoran la parte sin M.
+          {!algebraico ? ' M = 1000 se usa solo para mostrar los valores.' : ''}
         </p>
       ) : null}
       <div className="rounded-md bg-slate-50 px-3 py-2 dark:bg-gray-800">
         <Formula
           display
-          tex={`\\left\\{${violan.map(j => `\\underbrace{${formatearM(t.reducidos[j], t.reducidosM?.[j])}}_{${t.variables[j]}}`).join(',\\; ')}\\right\\}`}
+          tex={`\\left\\{${violan.map(j => `\\underbrace{${formatearM(t.reducidos[j], t.reducidosM?.[j], algebraico)}}_{${t.variables[j]}}`).join(',\\; ')}\\right\\}`}
         />
       </div>
       <Veredicto ok>
@@ -1371,7 +1378,7 @@ export default function SimplexPage() {
                         : 'border-slate-300 bg-white text-slate-700 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-200'
                     }`}
                   >
-                    {vistaAlgebraica ? 'Algebraica (a + bM)' : 'Numérica (par exacto a, b)'}
+                    {vistaAlgebraica ? 'Algebraica (a + bM)' : 'Numérica (M = 1000)'}
                   </button>
                 </div>
               ) : null}
@@ -1495,8 +1502,8 @@ export default function SimplexPage() {
                   Problema estandarizado (forma canónica con Gran M)
                 </h3>
                 <p className="mt-1 text-xs text-slate-500 dark:text-gray-400">
-                  Restricciones ≤ suman holgura Sᵢ; restricciones ≥ restan exceso Eᵢ y suman artificial Rᵢ;
-                  restricciones = suman artificial Rᵢ. Las artificiales llevan penalización ∓M en Z.
+                   Restricciones ≤ suman holgura Sᵢ; restricciones ≥ restan exceso Eᵢ y suman artificial Aᵢ;
+                   restricciones = suman artificial Aᵢ. Las artificiales llevan penalización ∓M en Z.
                 </p>
                 <div className="mt-2 space-y-1 text-sm text-slate-700 dark:text-gray-200">
                   <div>
@@ -1505,7 +1512,7 @@ export default function SimplexPage() {
                       tex={`${objetivo === 'max' ? '\\max' : '\\min'} Z = ${texCombinacion(coefsObj)}${filas
                         .map((r, i) => {
                           if (r.operador === 'LE') return '';
-                          return ` ${objetivo === 'max' ? '-' : '+'} M R_{${i + 1}}`;
+                           return ` ${objetivo === 'max' ? '-' : '+'} M A_{${i + 1}}`;
                         })
                         .join('')}`}
                     />
@@ -1522,13 +1529,13 @@ export default function SimplexPage() {
                     if (r.operador === 'GE') {
                       return (
                         <div key={i}>
-                          <Formula display tex={`${coefStr} - E_{${i + 1}} + R_{${i + 1}} = ${texCoeficiente(r.b)}`} />
+                           <Formula display tex={`${coefStr} - E_{${i + 1}} + A_{${i + 1}} = ${texCoeficiente(r.b)}`} />
                         </div>
                       );
                     }
                     return (
                       <div key={i}>
-                        <Formula display tex={`${coefStr} + R_{${i + 1}} = ${texCoeficiente(r.b)}`} />
+                         <Formula display tex={`${coefStr} + A_{${i + 1}} = ${texCoeficiente(r.b)}`} />
                       </div>
                     );
                   })}
@@ -1597,10 +1604,12 @@ export default function SimplexPage() {
           infactibilidadCertificada={decision === null && resultado.estado === 'infactible'} />;
         else if (explicacionModal.tipo === 'optima')
           contenido = <ExplicacionOptima t={t} objetivo={resultado.objetivo} criterioEntrante={resultado.criterioEntrante}
+            algebraico={!esGranM || vistaAlgebraica}
             mejor={decision?.columnaEntrante ?? null} noAcotado={decision?.filaSaliente === -1}
             certificado={decision === null && resultado.estado === 'optimo'} />;
         else if (decision && explicacionModal.tipo === 'entra')
-          contenido = <ExplicacionEntra t={t} decision={decision} objetivo={resultado.objetivo} criterioEntrante={resultado.criterioEntrante} />;
+          contenido = <ExplicacionEntra t={t} decision={decision} objetivo={resultado.objetivo}
+            criterioEntrante={resultado.criterioEntrante} algebraico={!esGranM || vistaAlgebraica} />;
         else if (decision) contenido = <ExplicacionSale t={t} decision={decision} />;
         return (
           <div

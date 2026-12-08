@@ -531,6 +531,7 @@ export interface RazonTabularDTO {
 export interface TerminoMDTO {
   a: FraccionJSON;
   b: FraccionJSON;
+  texNumerico: string;
 }
 
 export interface TablaTabularDTO {

@@ -119,7 +119,7 @@ export default function HomePage() {
               Variables artificiales y penalización simbólica para restricciones ≥ e =.
             </p>
             <div className="mt-3 rounded-md bg-amber-50 px-3 py-2 text-slate-600  dark:bg-amber-500/20 dark:text-amber-300">
-              <Formula tex="\max Z = cX - M \sum R_i" />
+              <Formula tex="\max Z = cX - M \sum A_i" />
             </div>
           </NavLink>
 

@@ -5,7 +5,7 @@ const ETAPAS: { titulo: string; detalle: string }[] = [
   {
     titulo: 'Forma estándar ampliada',
     detalle:
-      'Las restricciones ≥ se convierten restando una variable de exceso Eᵢ y añadiendo una variable artificial Rᵢ; las restricciones = añaden directamente una variable artificial Rᵢ. Cada artificial recibe un coeficiente penalizador M en la función objetivo: -M·Rᵢ para MAX y +M·Rᵢ para MIN, forzando a las artificiales a salir de la base.',
+      'Las restricciones ≥ se convierten restando una variable de exceso Eᵢ y añadiendo una variable artificial Aᵢ; las restricciones = añaden directamente una variable artificial Aᵢ. Cada artificial recibe un coeficiente penalizador M en la función objetivo: -M·Aᵢ para MAX y +M·Aᵢ para MIN, forzando a las artificiales a salir de la base.',
   },
   {
     titulo: 'Costo reducido con Gran M',
@@ -28,12 +28,12 @@ const SUPUESTOS: { titulo: string; detalle: string }[] = [
   {
     titulo: 'Proporcionalidad',
     detalle:
-      'La contribución de cada variable a la función objetivo y al uso de recursos es estrictamente proporcional a su valor. La penalización M·Rᵢ es lineal en Rᵢ, por lo que el supuesto se mantiene para las artificiales también.',
+      'La contribución de cada variable a la función objetivo y al uso de recursos es estrictamente proporcional a su valor. La penalización M·Aᵢ es lineal en Aᵢ, por lo que el supuesto se mantiene para las artificiales también.',
   },
   {
     titulo: 'Aditividad',
     detalle:
-      'El valor total de la función objetivo es la suma de las contribuciones individuales, incluyendo los términos de penalización ±M·Rᵢ de cada variable artificial.',
+      'El valor total de la función objetivo es la suma de las contribuciones individuales, incluyendo los términos de penalización ±M·Aᵢ de cada variable artificial.',
   },
   {
     titulo: 'Divisibilidad',
@@ -43,7 +43,7 @@ const SUPUESTOS: { titulo: string; detalle: string }[] = [
   {
     titulo: 'Certidumbre',
     detalle:
-      'Los parámetros del modelo (cⱼ, bᵢ, aᵢⱼ) son constantes conocidos. M es un símbolo y no requiere elegir un número.',
+      'Los parámetros del modelo (cⱼ, bᵢ, aᵢⱼ) son constantes conocidas. El método conserva M como símbolo al resolver.',
   },
   {
     titulo: 'No negatividad',
@@ -53,7 +53,7 @@ const SUPUESTOS: { titulo: string; detalle: string }[] = [
   {
     titulo: 'Comparación de M',
     detalle:
-      'El coeficiente de M tiene prioridad sobre cualquier costo real. La vista algebraica presenta a + bM y la numérica presenta el mismo valor como par exacto (a, b).',
+      'El coeficiente de M tiene prioridad sobre cualquier costo real al resolver. La vista algebraica muestra a + bM; la numérica lo evalúa con M = 1000, de modo que −6 − 2M se muestra como −2006.',
   },
 ];
 
@@ -72,7 +72,7 @@ export default function GranMTeoria() {
             identidad).
           </p>
           <p>
-            Para superar esto, se añade una <strong>variable artificial Rᵢ</strong> a cada restricción
+            Para superar esto, se añade una <strong>variable artificial Aᵢ</strong> a cada restricción
             que lo necesite, dotándola de un coeficiente penalizador <strong>M</strong> en la función
             objetivo. Así, el algoritmo se ve "obligado" a expulsar las artificiales de la base
             porque mantenerlas encarece (en MAX) o encarece (en MIN) el valor de Z.
@@ -114,7 +114,7 @@ export default function GranMTeoria() {
           <div className="text-slate-800  dark:text-slate-100">
             <Formula
               tex={
-                '\\text{opt } Z = \\sum_{j=1}^{n} c_j x_j \\pm M \\sum_{i=1}^{k} R_i \\quad \\text{s.a. } \\sum_{j=1}^{n} a_{ij}x_j \\geq b_i \\text{ (o } =\\text{)}, \\; x_j \\geq 0, \\; R_i \\geq 0'
+                '\\text{opt } Z = \\sum_{j=1}^{n} c_j x_j \\pm M \\sum_{i=1}^{k} A_i \\quad \\text{s.a. } \\sum_{j=1}^{n} a_{ij}x_j \\geq b_i \\text{ (o } =\\text{)}, \\; x_j \\geq 0, \\; A_i \\geq 0'
               }
               display
             />
@@ -146,11 +146,11 @@ export default function GranMTeoria() {
         </h2>
         <ul className="list-disc space-y-2 pl-5 text-sm text-amber-800  dark:text-amber-200">
           <li>
-            Si al finalizar <strong>ninguna variable artificial Rᵢ permanece en la base con valor
+            Si al finalizar <strong>ninguna variable artificial Aᵢ permanece en la base con valor
              positivo</strong> y el algoritmo certifica optimalidad, se obtiene una solución factible y óptima del problema original.
           </li>
           <li>
-             Si al certificar el mínimo de la penalización <strong>alguna artificial Rᵢ sigue en la base con valor positivo</strong>,
+             Si al certificar el mínimo de la penalización <strong>alguna artificial Aᵢ sigue en la base con valor positivo</strong>,
             el problema original <strong>no tiene solución factible</strong> (el conjunto factible
             original es vacío).
           </li>

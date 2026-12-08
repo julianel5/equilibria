@@ -283,8 +283,8 @@ describe('Minimización y Gran M (tabular y revisado coinciden)', () => {
 
   it('nombra cada columna según su restricción al mezclar tipos', () => {
     const res = calcularSimplex({ ...casos[2].entrada, metodo: 'tabular' });
-    expect(res.tablas[0].variables).toEqual(['x_{1}', 'x_{2}', 'E_{1}', 'R_{1}', 'S_{2}']);
-    expect(res.tablas[0].basica).toEqual(['R_{1}', 'S_{2}']);
+    expect(res.tablas[0].variables).toEqual(['x_{1}', 'x_{2}', 'E_{1}', 'A_{1}', 'S_{2}']);
+    expect(res.tablas[0].basica).toEqual(['A_{1}', 'S_{2}']);
     expect([...res.basicaFinal].sort()).toEqual(['x_{1}', 'x_{2}']);
   });
 });
