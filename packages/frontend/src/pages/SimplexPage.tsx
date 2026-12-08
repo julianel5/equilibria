@@ -1,8 +1,9 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import React, { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   calcularSimplex,
   ApiError,
+  type CriterioEntrante,
   type FraccionJSON,
   type TerminoMDTO,
   type IteracionRevisadaDTO,
@@ -241,7 +242,6 @@ function analizarFactibilidad(t: TablaTabularDTO): AnalisisFactibilidad {
 
 interface AnalisisOptimalidad {
   violan: number[];
-  mejor: number | null;
   optima: boolean;
 }
 
@@ -253,10 +253,17 @@ function analizarOptimalidad(t: TablaTabularDTO, objetivo: ObjetivoSimplex): Ana
     if (esArtificial(t.variables[j]) || t.basica.includes(t.variables[j])) return [];
     const m = t.reducidosM?.[j];
     const sm = m ? signoFrac(m.b) : 0;
-    const s = penalizada ? sm : sm || signoFrac(m?.a ?? f);
+    if (penalizada && sm === 0 && !t.filas.some((fila) => signoFrac(fila[j]) > 0)) return [];
+    const s = sm || signoFrac(m?.a ?? f);
     return (usarMax ? s < 0 : s > 0) ? [j] : [];
   });
-  return { violan, mejor: violan[0] ?? null, optima: !penalizada && violan.length === 0 };
+  return { violan, optima: !penalizada && violan.length === 0 };
+}
+
+function motivoEntrada(criterio: CriterioEntrante, objetivo: ObjetivoSimplex): string {
+  return criterio === 'bland'
+    ? 'la regla de Bland elige la variable elegible de menor índice'
+    : `el criterio de Dantzig elige el valor más ${objetivo === 'max' ? 'negativo' : 'positivo'}`;
 }
 
 const celdaModal = 'border border-slate-200 px-2 py-1 dark:border-gray-700';
@@ -342,15 +349,19 @@ function ExplicacionFactible({ t, infactibilidadCertificada }: { t: TablaTabular
 function ExplicacionOptima({
   t,
   objetivo,
+  criterioEntrante,
+  mejor,
   noAcotado,
   certificado,
 }: {
   t: TablaTabularDTO;
   objetivo: ObjetivoSimplex;
+  criterioEntrante: CriterioEntrante;
+  mejor: number | null;
   noAcotado: boolean;
   certificado: boolean;
 }) {
-  const { violan, mejor, optima: criterio } = analizarOptimalidad(t, objetivo);
+  const { violan, optima: criterio } = analizarOptimalidad(t, objetivo);
   const optima = criterio && certificado && analizarFactibilidad(t).factible;
   const condicion = objetivo === 'max' ? 'Z_j - C_j \\ge 0' : 'Z_j - C_j \\le 0';
   return (
@@ -367,9 +378,7 @@ function ExplicacionOptima({
             <th className={`${celdaModal} text-right`}>
               <Formula tex="Z_j - C_j" />
             </th>
-            <th className={`${celdaModal} text-center`}>
-              ¿<Formula tex={objetivo === 'max' ? '\\ge 0' : '\\le 0'} />?
-            </th>
+            <th className={`${celdaModal} text-center`}>¿Candidata a entrar?</th>
           </tr>
         </thead>
         <tbody>
@@ -385,8 +394,8 @@ function ExplicacionOptima({
                 <td className={`${celdaModal} text-right tabular-nums`}>
                   <Formula tex={formatearM(t.reducidos[j], t.reducidosM?.[j])} />
                 </td>
-                <td className={`${celdaModal} text-center font-semibold ${viola ? 'text-red-600 dark:text-red-400' : 'text-emerald-600 dark:text-emerald-400'}`}>
-                  {viola ? '✗' : '✓'}
+                <td className={`${celdaModal} text-center ${viola ? 'font-semibold text-blue-700 dark:text-blue-400' : ''}`}>
+                  {viola ? 'Sí' : 'No'}
                 </td>
               </tr>
             );
@@ -406,7 +415,7 @@ function ExplicacionOptima({
             {mejor !== null ? (
               <>
                 Candidata a entrar: <Formula tex={t.variables[mejor]} /> (
-                <Formula tex={`Z_j - C_j = ${formatearM(t.reducidos[mejor], t.reducidosM?.[mejor])}`} />, menor índice según Bland).
+                <Formula tex={`Z_j - C_j = ${formatearM(t.reducidos[mejor], t.reducidosM?.[mejor])}`} />; {motivoEntrada(criterioEntrante, objetivo)}).
               </>
             ) : null}
             {noAcotado ? ' Sin embargo, su columna no tiene ningún coeficiente positivo: el problema es no acotado.' : ''}
@@ -417,14 +426,25 @@ function ExplicacionOptima({
   );
 }
 
-function ExplicacionEntra({ t, decision, objetivo }: { t: TablaTabularDTO; decision: TablaTabularDTO; objetivo: ObjetivoSimplex }) {
+function ExplicacionEntra({ t, decision, objetivo, criterioEntrante }: {
+  t: TablaTabularDTO;
+  decision: TablaTabularDTO;
+  objetivo: ObjetivoSimplex;
+  criterioEntrante: CriterioEntrante;
+}) {
   const { violan } = analizarOptimalidad(t, objetivo);
   const e = decision.columnaEntrante!;
   return (
     <div className="space-y-3 text-sm text-slate-600 dark:text-gray-300">
       <p>
-        La regla de Bland elige la primera columna elegible que mejora el objetivo. Con Gran M se compara primero el coeficiente de M.
+        Entre las columnas que mejoran el objetivo, {motivoEntrada(criterioEntrante, objetivo)} en la fila <Formula tex="Z_j - C_j" />.
       </p>
+      {t.reducidosM ? (
+        <p>
+          En Gran M se compara primero el coeficiente de M y luego la constante. Si queda una artificial positiva,
+          se omiten los rayos que solo mejoran la parte sin M.
+        </p>
+      ) : null}
       <div className="rounded-md bg-slate-50 px-3 py-2 dark:bg-gray-800">
         <Formula
           display
@@ -691,14 +711,27 @@ function IteracionRevisada({ it, objetivo, algebraico }: { it: IteracionRevisada
 
 export default function SimplexPage() {
   const location = useLocation();
+  const [searchParams] = useSearchParams();
+  const navigate = useNavigate();
   const esGranM = location.pathname === '/pl/penalizacion';
-  const [metodo, setMetodo] = useState<MetodoSimplex>('tabular');
-  const [objetivo, setObjetivo] = useState<ObjetivoSimplex>('max');
-  const [n, setN] = useState('2');
-  const [coefsObj, setCoefsObj] = useState<string[]>(['10', '8']);
-  const [filas, setFilas] = useState<FilaRestriccion[]>(() => filasIniciales(2, esGranM));
+  const [transferido] = useState(() => {
+    const data = searchParams.get('data');
+    try {
+      return data ? decodificarProblema(data) : null;
+    } catch {
+      return null;
+    }
+  });
+  const [metodo, setMetodo] = useState<MetodoSimplex>(transferido?.metodo ?? 'tabular');
+  const [objetivo, setObjetivo] = useState<ObjetivoSimplex>(transferido?.objetivo ?? 'max');
+  const [criterioEntrante, setCriterioEntrante] = useState<CriterioEntrante>(
+    transferido?.criterioEntrante ?? 'dantzig'
+  );
+  const [n, setN] = useState(String(transferido?.n ?? 2));
+  const [coefsObj, setCoefsObj] = useState<string[]>(transferido?.coefsObj ?? ['10', '8']);
+  const [filas, setFilas] = useState<FilaRestriccion[]>(() => transferido?.filas ?? filasIniciales(2, esGranM));
   /** Nombre de cada variable de decisión ('' = sin nombre). */
-  const [etiquetas, setEtiquetas] = useState<string[]>(['', '']);
+  const [etiquetas, setEtiquetas] = useState<string[]>(() => ajustarEtiquetas(transferido?.etiquetas, coefsObj.length));
   const [resultado, setResultado] = useState<SimplexResultado | null>(null);
   const [cargando, setCargando] = useState(false);
   const [errors, setErrors] = useState<string[]>([]);
@@ -706,10 +739,8 @@ export default function SimplexPage() {
   const [modalProblema, setModalProblema] = useState<ProblemaTipico | null>(null);
   const [explicacionModal, setExplicacionModal] = useState<{ tipo: TipoExplicacion; indice: number } | null>(null);
   const [vistaAlgebraica, setVistaAlgebraica] = useState(true);
-  const versionAuto = useRef(0);
-  const [searchParams] = useSearchParams();
-  const navigate = useNavigate();
-  const transferredRef = useRef(false);
+  const versionCalculo = useRef(0);
+  const muestraCriterio = metodo === 'tabular' || esGranM;
 
   const numVariables = useMemo(() => {
     const v = Number.parseInt(n, 10);
@@ -721,34 +752,13 @@ export default function SimplexPage() {
     [filas, esGranM]
   );
 
-  // Transfiere datos del formulario si vienen por query param (al saltar de Simplex a Gran M).
+  // Los datos transferidos ya están cargados en el formulario.
   useEffect(() => {
-    const data = searchParams.get('data');
-    if (data) {
-      try {
-        const parsed = decodificarProblema(data);
-        if (parsed.metodo) setMetodo(parsed.metodo);
-        if (parsed.objetivo) setObjetivo(parsed.objetivo);
-        if (parsed.n) setN(String(parsed.n));
-        if (parsed.coefsObj) setCoefsObj(parsed.coefsObj);
-        if (parsed.filas) setFilas(parsed.filas);
-        setEtiquetas(ajustarEtiquetas(parsed.etiquetas, Number(parsed.n) || parsed.coefsObj?.length || 1));
-        transferredRef.current = true;
-        // Limpia el query param de la URL para no mostrar datos en la barra.
-        navigate(location.pathname, { replace: true });
-      } catch {
-        /* ignore */
-      }
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    if (transferido && searchParams.has('data')) navigate(location.pathname, { replace: true });
+  }, [transferido, searchParams, navigate, location.pathname]);
 
   // Mantiene los arreglos sincronizados con el número de variables elegido.
   useEffect(() => {
-    if (transferredRef.current) {
-      transferredRef.current = false;
-      return;
-    }
     setCoefsObj((prev) =>
       Array.from({ length: numVariables }, (_, j) => prev[j] ?? '0')
     );
@@ -793,6 +803,7 @@ export default function SimplexPage() {
     navigate(
       `/pl/penalizacion?data=${codificarProblema({
         metodo: problema.metodo,
+        criterioEntrante,
         objetivo: problema.objetivo,
         n: problema.variables.length,
         coefsObj: problema.coeficientesObjetivo,
@@ -816,36 +827,21 @@ export default function SimplexPage() {
       }))
     );
     setResultado(null);
+    setCargando(false);
     setErrors([]);
     setPestana('calculadora');
-    versionAuto.current += 1;
+    versionCalculo.current += 1;
   };
 
-  const construirPayload = useCallback(
-    () => ({
-      metodo,
-      objetivo,
-      funcionObjetivo: coefsObj,
-      restricciones: filas.map((r) => ({
-        coeficientes: r.coeficientes,
-        tipo: r.operador,
-        b: r.b,
-      })),
-    }),
-    [metodo, objetivo, coefsObj, filas]
-  );
-
-  const calcular = useCallback(async () => {
+  const calcular = async (criterio = criterioEntrante) => {
+    const version = ++versionCalculo.current;
+    setResultado(null);
+    setErrors([]);
+    setExplicacionModal(null);
     if (requierePenalizacion) {
-      setResultado(null);
-      setErrors([]);
       setCargando(false);
       return;
     }
-    setCargando(true);
-    setErrors([]);
-    setExplicacionModal(null);
-    versionAuto.current += 1;
 
     const hayVacio = [...coefsObj, ...filas.flatMap((r) => [...r.coeficientes, r.b])].some(
       (v) => v.trim() === ''
@@ -856,11 +852,18 @@ export default function SimplexPage() {
       return;
     }
 
+    setCargando(true);
     try {
-      const res = await calcularSimplex(construirPayload());
-      setResultado(res);
+      const res = await calcularSimplex({
+        metodo,
+        objetivo,
+        criterioEntrante: muestraCriterio ? criterio : undefined,
+        funcionObjetivo: coefsObj,
+        restricciones: filas.map((r) => ({ coeficientes: r.coeficientes, tipo: r.operador, b: r.b })),
+      });
+      if (version === versionCalculo.current) setResultado(res);
     } catch (e) {
-      setResultado(null);
+      if (version !== versionCalculo.current) return;
       let mensaje = '';
       if (e instanceof ApiError) {
         const issues = e.issues.map((i) => i.message);
@@ -870,9 +873,9 @@ export default function SimplexPage() {
       }
       setErrors((prev) => (mensaje && !prev.includes(mensaje) ? [...prev, mensaje] : prev));
     } finally {
-      setCargando(false);
+      if (version === versionCalculo.current) setCargando(false);
     }
-  }, [construirPayload, coefsObj, filas, requierePenalizacion]);
+  };
 
   useEffect(() => {
     void calcular();
@@ -1006,6 +1009,24 @@ export default function SimplexPage() {
                 />
               </label>
             </div>
+
+            {muestraCriterio ? (
+              <label className="block">
+                <span className="mb-1 block text-xs text-slate-500 dark:text-gray-400">Criterio de variable entrante</span>
+                <select
+                  value={criterioEntrante}
+                  onChange={(e) => {
+                    const criterio = e.target.value as CriterioEntrante;
+                    setCriterioEntrante(criterio);
+                    void calcular(criterio);
+                  }}
+                  className={inputBase}
+                >
+                  <option value="dantzig">Criterio de Dantzig (Más negativo/positivo)</option>
+                  <option value="bland">Regla de Bland (Menor índice)</option>
+                </select>
+              </label>
+            ) : null}
 
             {/* Función objetivo */}
              <fieldset className="min-w-0">
@@ -1156,7 +1177,7 @@ export default function SimplexPage() {
                   type="button"
                   onClick={() => {
                     navigate(
-                      `/pl/penalizacion?data=${codificarProblema({ metodo, objetivo, n, coefsObj, filas, etiquetas })}`
+                      `/pl/penalizacion?data=${codificarProblema({ metodo, criterioEntrante, objetivo, n, coefsObj, filas, etiquetas })}`
                     );
                   }}
                   className="font-semibold underline hover:text-amber-900 dark:hover:text-amber-100"
@@ -1575,10 +1596,11 @@ export default function SimplexPage() {
         if (explicacionModal.tipo === 'factible') contenido = <ExplicacionFactible t={t}
           infactibilidadCertificada={decision === null && resultado.estado === 'infactible'} />;
         else if (explicacionModal.tipo === 'optima')
-          contenido = <ExplicacionOptima t={t} objetivo={resultado.objetivo} noAcotado={decision?.filaSaliente === -1}
+          contenido = <ExplicacionOptima t={t} objetivo={resultado.objetivo} criterioEntrante={resultado.criterioEntrante}
+            mejor={decision?.columnaEntrante ?? null} noAcotado={decision?.filaSaliente === -1}
             certificado={decision === null && resultado.estado === 'optimo'} />;
         else if (decision && explicacionModal.tipo === 'entra')
-          contenido = <ExplicacionEntra t={t} decision={decision} objetivo={resultado.objetivo} />;
+          contenido = <ExplicacionEntra t={t} decision={decision} objetivo={resultado.objetivo} criterioEntrante={resultado.criterioEntrante} />;
         else if (decision) contenido = <ExplicacionSale t={t} decision={decision} />;
         return (
           <div

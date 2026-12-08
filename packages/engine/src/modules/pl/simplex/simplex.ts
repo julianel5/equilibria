@@ -1,8 +1,9 @@
 import { Frac } from './fraction';
-import { escalarM, productoM, restarM, signoM, terminoM, type TerminoM } from './granM';
+import { compararM, escalarM, productoM, restarM, signoM, terminoM, type TerminoM } from './granM';
 export type { TerminoM } from './granM';
 
 export type ObjetivoSimplex = 'max' | 'min';
+export type CriterioEntrante = 'dantzig' | 'bland';
 export type EstadoSimplex = 'optimo' | 'no-acotado' | 'infactible' | 'limite-iteraciones';
 type EstadoPivoteo = Exclude<EstadoSimplex, 'infactible'>;
 
@@ -77,6 +78,7 @@ export interface IteracionRevisada {
 }
 
 export interface ResultadoSimplexCore {
+  criterioEntrante: CriterioEntrante;
   /** 'infactible': el óptimo de Gran M conserva una artificial con valor > 0. */
   estado: EstadoSimplex;
   variables: string[];
@@ -214,6 +216,7 @@ function resolverTabular(
   A: Frac[][],
   b: Frac[],
   objetivo: ObjetivoSimplex,
+  criterio: CriterioEntrante,
   tipos?: Array<'LE' | 'GE' | 'EQ'>
 ): { estado: EstadoPivoteo; tablas: IteracionTabular[]; basicaFinal: string[]; solucion: Frac[]; z: Frac } {
   const n = c.length;
@@ -281,8 +284,10 @@ function resolverTabular(
 
   let estado: EstadoPivoteo = 'limite-iteraciones';
   for (let iter = 1; iter <= LIMITE_ITERACIONES + 1; iter++) {
-    // Bland: la primera columna que mejora, no necesariamente la más negativa/positiva.
-    const e = elegirBland(reducidosM, variables, indices, esMin ? 1 : -1, !zM.b.esCero);
+    const e = elegirEntrante(
+      reducidosM, variables, indices, esMin ? 1 : -1, criterio, !zM.b.esCero,
+      (j) => filas.some((fila) => fila[j].esPositivo)
+    );
     if (e === -1) { estado = 'optimo'; break; }
     if (iter > LIMITE_ITERACIONES) break;
 
@@ -327,12 +332,26 @@ function costosGranM(c: Frac[], variables: string[], objetivo: ObjetivoSimplex):
   return variables.map((v, j) => terminoM(c[j] ?? Frac.CERO, v.startsWith('R_') ? penalizacion : Frac.CERO));
 }
 
-function elegirBland(costos: TerminoM[], variables: string[], basicas: number[], signo: 1 | -1, artificialPositiva: boolean) {
-  // Mientras quede flujo artificial, solo un pivote que mejora M puede
-  // recuperar factibilidad. En particular, un rayo del objetivo real no
-  // permite concluir nada sobre el original hasta certificar la penalización.
-  return costos.findIndex((r, j) => !basicas.includes(j) && !variables[j].startsWith('R_') &&
-    (artificialPositiva ? r.b.signo : signoM(r)) === signo);
+function elegirEntrante(
+  costos: TerminoM[],
+  variables: string[],
+  basicas: number[],
+  signo: 1 | -1,
+  criterio: CriterioEntrante,
+  artificialPositiva: boolean,
+  tieneSalida: (j: number) => boolean
+): number {
+  let mejor = -1;
+  for (let j = 0; j < costos.length; j++) {
+    const costo = costos[j];
+    if (basicas.includes(j) || variables[j].startsWith('R_') || signoM(costo) !== signo) continue;
+    // Un rayo que solo mejora la parte real no certifica no acotamiento
+    // mientras todavía quede una artificial positiva.
+    if (artificialPositiva && costo.b.esCero && !tieneSalida(j)) continue;
+    if (criterio === 'bland') return j;
+    if (mejor === -1 || compararM(costo, costos[mejor]) === signo) mejor = j;
+  }
+  return mejor;
 }
 
 function resolverRevisado(
@@ -340,6 +359,7 @@ function resolverRevisado(
   A: Frac[][],
   b: Frac[],
   objetivo: ObjetivoSimplex,
+  criterio: CriterioEntrante,
   tipos?: Array<'LE' | 'GE' | 'EQ'>
 ): { estado: EstadoPivoteo; revisado: IteracionRevisada[]; basicaFinal: string[]; solucion: Frac[]; z: Frac } {
   const n = c.length;
@@ -411,7 +431,11 @@ function resolverRevisado(
   let estado: EstadoPivoteo = 'limite-iteraciones';
   for (let iter = 1; iter <= LIMITE_ITERACIONES + 1; iter++) {
     const prev = revisado[revisado.length - 1];
-    const e = elegirBland(prev.costosReducidos.map(c => c.crM), variables, indices, objetivo === 'max' ? 1 : -1, !prev.zM.b.esCero);
+    const e = elegirEntrante(
+      prev.costosReducidos.map(c => c.crM), variables, indices, objetivo === 'max' ? 1 : -1,
+      criterio, !prev.zM.b.esCero,
+      (j) => matVec(prev.BInv, prev.costosReducidos[j].aj).some((v) => v.esPositivo)
+    );
     if (e === -1) { estado = 'optimo'; break; }
     if (iter > LIMITE_ITERACIONES) break;
 
@@ -477,14 +501,18 @@ export function calcularSimplexCore(
   b: (number | Frac)[],
   objetivo: ObjetivoSimplex,
   metodo: 'tabular' | 'revisado',
-  tipos?: Array<'LE' | 'GE' | 'EQ'>
+  tipos?: Array<'LE' | 'GE' | 'EQ'>,
+  criterioEntrante: CriterioEntrante = metodo === 'tabular' || tipos?.some((tipo) => tipo !== 'LE')
+    ? 'dantzig' : 'bland'
 ): ResultadoSimplexCore {
   const n = c.length;
   const m = A.length;
   const variables = nombresVariables(n, m, tipos);
 
   const cf = c.map(aFrac), Af = A.map(fila => fila.map(aFrac)), bf = b.map(aFrac);
-  const res = metodo === 'tabular' ? resolverTabular(cf, Af, bf, objetivo, tipos) : resolverRevisado(cf, Af, bf, objetivo, tipos);
+  const res = metodo === 'tabular'
+    ? resolverTabular(cf, Af, bf, objetivo, criterioEntrante, tipos)
+    : resolverRevisado(cf, Af, bf, objetivo, criterioEntrante, tipos);
   const { solucion, basicaFinal, z: valorObjetivo } = res;
   let estado: EstadoSimplex = res.estado;
   // Gran M: si al terminar queda una artificial con valor positivo, ninguna
@@ -498,6 +526,7 @@ export function calcularSimplexCore(
   }
 
   return {
+    criterioEntrante,
     estado,
     variables,
     solucion: solucion.slice(0, n),

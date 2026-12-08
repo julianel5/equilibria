@@ -3,6 +3,7 @@ import { proceso, type ProcesoCalculo } from '../../procesos';
 import { Frac } from './fraction';
 import {
   calcularSimplexCore,
+  type CriterioEntrante,
   type ObjetivoSimplex,
   type EstadoSimplex,
   type TerminoM,
@@ -92,6 +93,7 @@ export const SimplexInputSchema = z
   .object({
     metodo: z.enum(['tabular', 'revisado']).default('tabular'),
     objetivo: z.enum(['max', 'min']).default('max'),
+    criterioEntrante: z.enum(['dantzig', 'bland']).optional(),
     funcionObjetivo: z
       .array(entradaExacta)
       .min(1, { message: 'La función objetivo requiere al menos una variable.' }),
@@ -211,6 +213,7 @@ export interface IteracionRevisadaDTO {
 export interface SimplexResultado {
   metodo: 'tabular' | 'revisado';
   objetivo: ObjetivoSimplex;
+  criterioEntrante: CriterioEntrante;
   n: number;
   m: number;
   estado: EstadoSimplex;
@@ -399,15 +402,21 @@ export function calcularSimplex(input: SimplexInput): SimplexResultado {
     b,
     validado.objetivo as ObjetivoSimplex,
     validado.metodo,
-    validado.restricciones.map((r) => r.tipo)
+    validado.restricciones.map((r) => r.tipo),
+    validado.criterioEntrante
   );
 
   const tablas = core.tablas.map(tablaDTO);
   const revisado = core.revisado.map(revisadoDTO);
 
   const procesos = procsEstadizacion(n, validado.restricciones.map(r => r.tipo), validado.objetivo);
+  const esTabular = validado.metodo === 'tabular';
+  const extremoNegativo = esTabular ? validado.objetivo === 'max' : validado.objetivo === 'min';
+  const motivoEntrada = core.criterioEntrante === 'bland'
+    ? '\\text{Bland: menor índice entre las variables elegibles}'
+    : `\\text{Dantzig: valor más ${extremoNegativo ? 'negativo' : 'positivo'} de } ${esTabular ? 'Z_j - C_j' : 'C_j - Z_j'}`;
 
-  if (validado.metodo === 'tabular') {
+  if (esTabular) {
     tablas.forEach((t) => {
       const entrante = t.variables[t.columnaEntrante!] ? t.variables[t.columnaEntrante!] : null;
       procesos.push(
@@ -417,7 +426,7 @@ export function calcularSimplex(input: SimplexInput): SimplexResultado {
           simbolo: `T_{${t.iteracion}}`,
           formula: textoTableau(t),
           sustitucion: t.ratios
-            ? `\\text{Entra } ${entrante ?? '\\text{—}'}\\; (\\text{criterio } Z_j - C_j). \\text{Razones: } ${textoRatios(t.ratios)}`
+            ? `\\text{Entra } ${entrante ?? '\\text{—}'}\\; (${motivoEntrada}). \\text{Razones: } ${textoRatios(t.ratios)}`
             : `\\text{Tableau inicial (sin pivoteo).}`,
           resultado:
             t.iteracion === tablas.length - 1 && core.estado === 'optimo'
@@ -455,12 +464,16 @@ export function calcularSimplex(input: SimplexInput): SimplexResultado {
           simbolo: 'B^{-1}',
           formula: `y^T = c_B B^{-1} = ${yTex}`,
           sustitucion: `\\bar{c}_j = c_j - y^T A_j:\\; ${cr}.`,
-          resultado:
+          resultado: [
+            it.columnaEntrante !== null
+              ? `\\text{Entra } ${it.variableEntrante}\\; (${motivoEntrada});\\; d = B^{-1}A_e = ${vecTex(it.d)}.\\; ${ratios}.\\; \\text{Sale } ${it.variableSaliente ?? '\\text{ninguna}'}.`
+              : '',
             it.iteracion === revisado.length - 1 && core.estado === 'optimo'
               ? `\\text{Óptimo (sin costos reducidos que mejorar): } Z^* = ${it.z.tex}.`
               : it.columnaEntrante === null
                 ? `\\text{Base inicial: } Z = ${texM(it.zM)}.`
-                : `\\text{Entra } ${it.variableEntrante};\\; d = B^{-1}A_e = ${vecTex(it.d)}.\\; ${ratios}.\\; \\text{Sale } ${it.variableSaliente ?? '\\text{ninguna}'};\\; Z = ${texM(it.zM)}.`,
+                : `Z = ${texM(it.zM)}.`,
+          ].filter(Boolean).join('\\; '),
           tipoResultado: 'texto',
         })
       );
@@ -561,6 +574,7 @@ export function calcularSimplex(input: SimplexInput): SimplexResultado {
   return {
     metodo: validado.metodo,
     objetivo: validado.objetivo as ObjetivoSimplex,
+    criterioEntrante: core.criterioEntrante,
     n,
     m,
     estado: core.estado,

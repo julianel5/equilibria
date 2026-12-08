@@ -5,7 +5,7 @@
  * Se codifica como JSON → UTF-8 → base64, para que los nombres de variables
  * con tildes, ñ o símbolos (×, ·) viajen sin errores.
  */
-import type { MetodoSimplex, ObjetivoSimplex } from '../services/api';
+import type { CriterioEntrante, MetodoSimplex, ObjetivoSimplex } from '../services/api';
 
 export type OperadorPL = 'LE' | 'GE' | 'EQ';
 
@@ -18,6 +18,7 @@ export interface FilaTransferida {
 
 export interface ProblemaTransferido {
   metodo?: MetodoSimplex;
+  criterioEntrante?: CriterioEntrante;
   objetivo: ObjetivoSimplex;
   n: string | number;
   coefsObj: string[];

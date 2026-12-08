@@ -82,6 +82,7 @@ export { analizarSensibilidad } from './modules/pl/simplex/sensibilidad';
 export { analizarOptimosMultiples } from './modules/pl/simplex/optimosMultiples';
 export { SimplexInputSchema } from './modules/pl/simplex/simplex.service';
 export { calcularSimplexCore } from './modules/pl/simplex/simplex';
+export type { CriterioEntrante } from './modules/pl/simplex/simplex';
 export { Frac } from './modules/pl/simplex/fraction';
 export { calcularSimplexDual } from './modules/pl/simplex/simplexDual.service';
 export type {

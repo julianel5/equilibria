@@ -495,6 +495,7 @@ export interface MetodoGraficoResult {
 
 export type ObjetivoSimplex = 'max' | 'min';
 export type MetodoSimplex = 'tabular' | 'revisado';
+export type CriterioEntrante = 'dantzig' | 'bland';
 export type TipoRestriccionSimplex = 'LE' | 'GE' | 'EQ';
 
 export interface RestriccionSimplexInput {
@@ -506,6 +507,7 @@ export interface RestriccionSimplexInput {
 export interface SimplexInput {
   metodo?: MetodoSimplex;
   objetivo?: ObjetivoSimplex;
+  criterioEntrante?: CriterioEntrante;
   funcionObjetivo: (number | string)[];
   restricciones: RestriccionSimplexInput[];
 }
@@ -635,6 +637,7 @@ export interface OptimosMultiplesDTO {
 export interface SimplexResultado {
   metodo: MetodoSimplex;
   objetivo: ObjetivoSimplex;
+  criterioEntrante: CriterioEntrante;
   n: number;
   m: number;
   estado: 'optimo' | 'no-acotado' | 'infactible' | 'limite-iteraciones';

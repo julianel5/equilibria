@@ -3,7 +3,7 @@ import { calcularLemke, calcularMetodoGrafico, calcularSimplex, calcularTranspor
 describe('Regresiones de auditoría de programación lineal', () => {
   it.each(['tabular', 'revisado'] as const)('C01: resuelve el caso de ciclado de Beale (%s)', metodo => {
     const r = calcularSimplex({
-      metodo, objetivo: 'max', funcionObjetivo: [10, -57, -9, -24],
+      metodo, criterioEntrante: 'bland', objetivo: 'max', funcionObjetivo: [10, -57, -9, -24],
       restricciones: [
         { coeficientes: [0.5, -5.5, -2.5, 9], b: 0 },
         { coeficientes: [0.5, -1.5, -0.5, 1], b: 0 },
@@ -20,6 +20,7 @@ describe('Regresiones de auditoría de programación lineal', () => {
     // Bland incorpora x1, x2, … en ese orden. Queda una mejora tras 200 pivotes.
     const r = calcularSimplex({
       metodo,
+      criterioEntrante: 'bland',
       funcionObjetivo: Array.from({ length: 201 }, (_, i) => i + 1),
       restricciones: [{ coeficientes: Array<number>(201).fill(1), b: 1 }],
     });
@@ -43,13 +44,15 @@ describe('Regresiones de auditoría de programación lineal', () => {
     }
   });
 
-  it('C02: un rayo real no impide recuperar factibilidad primero', () => {
+  it.each(['bland', 'dantzig'] as const)('C02: un rayo real no impide recuperar factibilidad primero (%s)', (criterioEntrante) => {
     const r = calcularSimplex({
+      criterioEntrante,
       funcionObjetivo: [1, -1],
       restricciones: [{ coeficientes: [0, 1], tipo: 'GE', b: 1 }],
     });
     expect(r.estado).toBe('no-acotado');
     expect(r.solucion[1].tex).toBe('1');
+    expect(r.tablas[1].columnaEntrante).toBe(1);
   });
 
   it('C03: encuentra el flujo permitido cuando las tres heurísticas fallan', () => {

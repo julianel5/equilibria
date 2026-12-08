@@ -61,6 +61,53 @@ describe('POST /api/pl/simplex', () => {
     expect(body.data.tablas[0].zM.b.num).not.toBe('0');
   });
 
+  test.each([
+    ['tabular', 'max', 'LE', ['1', '3'], '12', ['0', '4']],
+    ['tabular', 'min', 'LE', ['-1', '-3'], '-12', ['0', '4']],
+    ['tabular', 'max', 'EQ', ['3000000', '4'], '12000000', ['4', '0']],
+    ['tabular', 'min', 'EQ', ['-3000000', '4'], '-12000000', ['4', '0']],
+    ['revisado', 'max', 'EQ', ['3000000', '4'], '12000000', ['4', '0']],
+    ['revisado', 'min', 'EQ', ['-3000000', '4'], '-12000000', ['4', '0']],
+  ])('%s %s con %s: el criterio cambia la primera columna pero conserva el óptimo', async (metodo, objetivo, tipo, funcionObjetivo, z, x) => {
+    const payload = {
+      metodo, objetivo, funcionObjetivo,
+      restricciones: [{ tipo, coeficientes: tipo === 'EQ' ? ['1', '2'] : ['1', '1'], b: '4' }],
+    };
+    for (const [criterioEntrante, columna] of [['dantzig', 1], ['bland', 0]]) {
+      // Omitir Dantzig comprueba el valor predeterminado de ambos módulos.
+      const entrada = criterioEntrante === 'dantzig' ? payload : { ...payload, criterioEntrante };
+      const { status, body } = await post('simplex', entrada);
+      expect(status).toBe(200);
+      const { data } = body;
+      expect(data).toMatchObject({ criterioEntrante, estado: 'optimo', valorObjetivo: { num: z, den: '1' } });
+      expect(data.solucion.map((v) => v.tex)).toEqual(x);
+      const traza = metodo === 'tabular' ? data.tablas : data.revisado;
+      expect(traza[1].columnaEntrante).toBe(columna);
+    }
+  });
+
+  test('Dantzig compara la constante cuando empatan los coeficientes de M', async () => {
+    const { status, body } = await post('simplex', {
+      funcionObjetivo: ['1', '3'], restricciones: [{ tipo: 'EQ', coeficientes: ['1', '1'], b: '4' }],
+    });
+    expect(status).toBe(200);
+    expect(body.data.tablas[1].columnaEntrante).toBe(1);
+    expect(body.data.valorObjetivo.tex).toBe('12');
+  });
+
+  test('Bland permite una mejora acotada de la parte real antes de sacar una artificial', async () => {
+    const { status, body } = await post('simplex', {
+      criterioEntrante: 'bland', funcionObjetivo: ['1', '-1'],
+      restricciones: [
+        { tipo: 'LE', coeficientes: ['1', '0'], b: '2' },
+        { tipo: 'EQ', coeficientes: ['0', '1'], b: '1' },
+      ],
+    });
+    expect(status).toBe(200);
+    expect(body.data.estado).toBe('optimo');
+    expect(body.data.tablas.slice(1).map((t) => t.columnaEntrante)).toEqual([0, 1]);
+  });
+
   test.each(['', '  ', '1/0', 'abc', '1.2.3'])('rechaza %j con HTTP 400 y la ruta del error', async (b) => {
     const { status, body } = await post('simplex', {
       ...problema, restricciones: [{ ...problema.restricciones[0], b }],

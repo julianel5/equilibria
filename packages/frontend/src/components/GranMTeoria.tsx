@@ -10,7 +10,7 @@ const ETAPAS: { titulo: string; detalle: string }[] = [
   {
     titulo: 'Costo reducido con Gran M',
     detalle:
-      'Los costos reducidos se calculan como Zⱼ − Cⱼ = c_{B}B⁻¹aⱼ − cⱼ. Se representa cada término como a + bM y se compara primero b y luego a. Mientras haya flujo artificial, solo se eligen columnas que mejoran la penalización. La regla de Bland escoge la variable elegible de menor índice.',
+      'Los costos reducidos se calculan como Zⱼ − Cⱼ = c_{B}B⁻¹aⱼ − cⱼ. En cada término a + bM se compara primero b y luego a. Dantzig toma el valor más negativo en MAX o más positivo en MIN. Bland toma la columna elegible de menor índice. Mientras quede una artificial positiva, un rayo que solo mejora la parte real no permite declarar el problema no acotado.',
   },
   {
     titulo: 'Prueba de la razón mínima',
